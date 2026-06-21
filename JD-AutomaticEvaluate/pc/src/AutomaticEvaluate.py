@@ -90,11 +90,11 @@ class AutomaticEvaluate(object):
 		ai_settings.add_argument('-m', '--ai-model', type=str, default=None, dest="current_ai_model", help="AI模型的名称 | 使用AI模型生成评论文案")
 		args = parser.parse_args()  # 解析命令行参数
 
-		# 直接使用 dest 参数的全大写形式更新类属性
+		# 直接使用 dest 参数的全大写形式更新配置属性
 		for key, value in vars(args).items():
-			if value is not None and hasattr(self, key.upper()):
-				# 全部参数值由类全局属性接收
-				setattr(self, key.upper(), value)
+			if value is not None and hasattr(self.__task_config, key.upper()):
+				# 全部参数值由配置数据类接收
+				setattr(self.__task_config, key.upper(), value)
 
 	def __parse_args_from_env(self):
 		"""
