@@ -1,17 +1,17 @@
-'''
+r"""
 Author: HDJ @https://github.com/Goodnameisfordoggy
-LastEditTime: 2025-07-12 23:39:23
+LastEditTime: 2026-04-17 17:49:01
 FilePath: \pythond:\LocalUsers\Goodnameisfordoggy-Gitee\JD-Automated-Tools\JD-AutomaticEvaluate\pc\src\api_service.py
 Description: @VSCode
 
 				|	早岁已知世事艰，仍许飞鸿荡云间；
 				|	曾恋嘉肴香绕案，敲键弛张荡波澜。
-				|					 
+				|
 				|	功败未成身无畏，坚持未果心不悔；
 				|	皮囊终作一抔土，独留屎山贯寰宇。
 
-Copyright (c) 2024-2025 by HDJ, All Rights Reserved. 
-'''
+Copyright (c) 2024-2026 by HDJ, All Rights Reserved.
+"""
 import os
 import sys
 import ssl
@@ -60,7 +60,12 @@ def init_env():
                 LOG.success(f"文件 {ENV_PATH} 创建成功，请重新运行此工具。")
         except Exception as e:
             LOG.error(f"创建文件失败: {e}")
-        input("按回车退出...")
+        # 在打包模式下，确保有 tty 再显示提示信息
+        if getattr(sys, "frozen", False) and sys.stdin and sys.stdin.isatty():
+            try:
+                input("按回车退出...")
+            except EOFError:
+                pass
         sys.exit()
         
     load_dotenv() # 加载换境变量，如果配置了 .env 文件

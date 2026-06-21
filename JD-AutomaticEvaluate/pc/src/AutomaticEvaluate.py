@@ -1,41 +1,41 @@
-'''
+r"""
 Author: HDJ @https://github.com/Goodnameisfordoggy
-LastEditTime: 2025-07-12 23:31:13
+LastEditTime: 2026-04-19 21:16:54
 FilePath: \pythond:\LocalUsers\Goodnameisfordoggy-Gitee\JD-Automated-Tools\JD-AutomaticEvaluate\pc\src\AutomaticEvaluate.py
 Description: @VSCode
 
 				|	早岁已知世事艰，仍许飞鸿荡云间；
 				|	曾恋嘉肴香绕案，敲键弛张荡波澜。
-				|					 
+				|
 				|	功败未成身无畏，坚持未果心不悔；
 				|	皮囊终作一抔土，独留屎山贯寰宇。
 
-Copyright (c) 2024-2025 by HDJ, All Rights Reserved. 
-'''
+Copyright (c) 2024-2026 by HDJ, All Rights Reserved.
+"""
 import os
 import re
 import sys
 import time
+import json
 import random
 import hashlib
 import secrets
 import argparse
 import requests
 from PIL import Image, ImageFilter
+from dataclasses import dataclass, fields, asdict
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, Locator, ElementHandle, Page 
 
-from pc.src import TEMP_IMAGE_DIR
+from pc.src import TEMP_IMAGE_DIR, is_containerized
 from pc.src.data import EvaluationTask, TuringVerificationRequiredError, NetworkError, DEFAULT_COMMENT_TEXT_LIST
 from pc.src.logger import get_logger, init_logger
-from pc.src.api_service import *
-from pc.src.logInWithCookies import logInWithCookies
+from pc.src.loginManager import JDCookieLogin
 from common.utils import *
-
 LOG = get_logger()
 
-
-class AutomaticEvaluate(object):
-
+@dataclass
+class AutomaticEvaluateConfig:
+	"""运行参数"""
 	MIN_EXISTING_PRODUCT_DESCRIPTIONS: int = 15  	# 商品已有文案的最少数量 | 真实评论文案多余这个数脚本才会正常获取已有文案。
 	MIN_EXISTING_PRODUCT_IMAGES: int = 15        	# 商品已有图片的最少数量 | 真实评论图片多余这个数脚本才会正常获取已有图片。
 	MIN_DESCRIPTION_CHAR_COUNT: int = 60         	# 评论文案的最少字数 | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。
@@ -47,17 +47,28 @@ class AutomaticEvaluate(object):
 	CURRENT_AI_MODEL: str = ""                   	# AI模型的名称 | 使用AI模型生成评论文案
 	LOG_LEVEL: str = "INFO"                         # 日志记录等级
 
+
+class AutomaticEvaluate(object):
+
 	def __init__(self) -> None:
 		self.__page, browser = None, None
 		self.__task_list: list[EvaluationTask] = []
+		self.__task_config = AutomaticEvaluateConfig()
 		self.__start_time = time.time() # 标记初始化时间戳
 		self.__err_occurred = False
 
-	@classmethod
-	def parse_args(cls):
+	def parse_args(self):
+		"""解析运行参数"""
+		if not is_containerized():
+			self.__parse_args_from_cmd()
+		else:
+			self.__parse_args_from_env()
+		LOG.debug(f"Exec args:\n{json.dumps(asdict(self.__task_config), indent=4 , ensure_ascii=False)}")
+			
+	def __parse_args_from_cmd(self):
 		"""解析命令行参数，并直接修改类属性"""
 		parser = argparse.ArgumentParser(
-			description="https://github.com/Goodnameisfordoggy/JD-AutomatedTools/tree/main/JD-AutomaticEvaluate",
+			description="参数详情请查看：https://github.com/Goodnameisfordoggy/JD-AutomatedTools/tree/main/JD-AutomaticEvaluate",
 			prog="JD-AutomaticEvaluate")
 
 		parser.add_argument('-v', '--version', action='version', version='%(prog)s version: 2.9.19')
@@ -65,9 +76,9 @@ class AutomaticEvaluate(object):
 		parser.add_argument('-L', '--log-level', type=str, default="INFO", dest="log_level", help="DEBUG < INFO < WARNING < ERROR < CRITICAL")
 
 		auto_settings = parser.add_argument_group(title="自动化设置")
-		auto_settings.add_argument('-md', '--min-descriptions', type=int, default=15, dest="min_descriptions", help="商品已有文案的最少数量(15) | 真实评论文案多余这个数工具才会正常获取已有文案。")
-		auto_settings.add_argument('-mi', '--min-images', type=int, default=15, dest="min_images", help="商品已有图片的最少数量(15) | 真实评论图片多余这个数工具才会正常获取已有图片。")
-		auto_settings.add_argument('-mc', '--min-charcount', type=int, default=60, dest="min_charcount", help="评论文案的最少字数(60) | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。")
+		auto_settings.add_argument('-md', '--min-descriptions', type=int, default=15, dest="min_existing_product_descriptions", help="商品已有文案的最少数量(15) | 真实评论文案多余这个数工具才会正常获取已有文案。")
+		auto_settings.add_argument('-mi', '--min-images', type=int, default=15, dest="min_existing_product_images", help="商品已有图片的最少数量(15) | 真实评论图片多余这个数工具才会正常获取已有图片。")
+		auto_settings.add_argument('-mc', '--min-charcount', type=int, default=60, dest="min_description_char_count", help="评论文案的最少字数(60) | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。")
 		# 使用 store_true 动作：如果命令行传入 --auto-commit 参数，则 auto_commit 为 True，否则为 False
 		auto_settings.add_argument('-cscp', '--close-select-current-product', action='store_true', default=False, dest="close_select_current_product", help="关闭仅查看当前商品 | 启用此设置，在获取已有评论文案与图片时将查看商品所有商品评论信息，关闭可能会导致评论准确性降低")
 		auto_settings.add_argument('-cac', '--close-auto-commit', action='store_true', default=False, dest="close_auto_commit", help="关闭自动提交 | 启用此设置，在自动填充完评价页面后将不会自动点击提交按钮")
@@ -75,26 +86,55 @@ class AutomaticEvaluate(object):
 		auto_settings.add_argument('-gc', '--guarantee-commit', action='store_true', default=False, dest="guarantee_commit", help="保底评价 | 在获取不到已有信息时使用文本默认评价并提交")
 
 		ai_settings = parser.add_argument_group(title="AI设置", description="-g 与 -m 需同时设置;")
-		ai_settings.add_argument('-g', '--ai-group', type=str, default=None, dest="ai_group", help="AI模型的组别名称 | 使用AI模型生成评论文案")
-		ai_settings.add_argument('-m', '--ai-model', type=str, default=None, dest="ai_model", help="AI模型的名称 | 使用AI模型生成评论文案")
+		ai_settings.add_argument('-g', '--ai-group', type=str, default=None, dest="current_ai_group", help="AI模型的组别名称 | 使用AI模型生成评论文案")
+		ai_settings.add_argument('-m', '--ai-model', type=str, default=None, dest="current_ai_model", help="AI模型的名称 | 使用AI模型生成评论文案")
 		args = parser.parse_args()  # 解析命令行参数
 
 		# 直接使用 dest 参数的全大写形式更新类属性
 		for key, value in vars(args).items():
-			if value is not None and hasattr(cls, key.upper()):
-				setattr(cls, key.upper(), value)
-			elif not hasattr(cls, key.upper()):
-				print(f"未知参数错误：{key}")
-		return cls
+			if value is not None and hasattr(self, key.upper()):
+				# 全部参数值由类全局属性接收
+				setattr(self, key.upper(), value)
+
+	def __parse_args_from_env(self):
+		"""
+		从环境变量中解析参数
+		"""			
+		for f in fields(self.__task_config):
+			v = os.getenv(f"SCRIPT_PARAM_{f.name.upper()}")
+			if v is None:
+				continue
+			# 环境变量非 None 直接覆盖默认配置
+			if f.type is bool:
+				if v.lower() in ('true', 'yes', 'on', '1'):
+					casted_v = True
+				elif v.lower() in ('false', 'no', 'off', '0'):
+					casted_v = False
+				else:
+					raise ValueError(f"Invalid boolean env value: {v}")
+			elif f.type is int:
+				casted_v = int(v)
+			elif f.type is float:
+				casted_v = float(v)
+			else:
+				casted_v = v
+			setattr(self.__task_config, f.name, casted_v)
 
 	def exec_(self) -> bool | None:
 		"""主循环"""
 		try:
-			init_logger(self.LOG_LEVEL)
-			if self.CURRENT_AI_MODEL or self.CURRENT_AI_GROUP:
+			init_logger(self.__task_config.LOG_LEVEL)
+			if self.__task_config.CURRENT_AI_MODEL or self.__task_config.CURRENT_AI_GROUP:
 				from pc.src.api_service import init_env
 				init_env()
-			self.__page, _ = logInWithCookies()
+			cookies_str = os.getenv("JD_PC_ACCOUNT_COOKIES")
+			if cookies_str:
+				# 服务器运行
+				LOG.info(f"取用 JD_PC_ACCOUNT_COOKIES 中的 Cookies")
+				self.__page, _ = JDCookieLogin().logInWithCookies(cookies_string=cookies_str)
+			else:
+				# 本地运行
+				self.__page, _ = JDCookieLogin().manualLogInAndGetCookies()
 			self.__init_image_directory(TEMP_IMAGE_DIR)
 
 			for task in self.__generate_task():
@@ -104,7 +144,7 @@ class AutomaticEvaluate(object):
 		except Exception as err:
 			self.__err_occurred = True
 			LOG.error(f"执行过程中发生异常: {str(err)}")
-			if self.LOG_LEVEL == "DEBUG":
+			if self.__task_config.LOG_LEVEL == "DEBUG":
 				raise # 调试专用
 		finally:
 			hours, remainder = divmod(int(time.time()-self.__start_time), 3600)
@@ -114,9 +154,12 @@ class AutomaticEvaluate(object):
 				LOG.warning(f"JD-AutomaticEvaluate: 意外退出--耗时:{hours:02d}小时-{minutes:02d}分钟-{seconds:02d}秒")
 			else:
 				LOG.success(f"JD-AutomaticEvaluate: 运行结束--耗时:{hours:02d}小时-{minutes:02d}分钟-{seconds:02d}秒")
-			# 打包模式保留终端窗口
-			if getattr(sys, 'frozen', False):
-				input("按任意位置继续...")
+			# 在打包模式下，确保有 tty 再显示提示信息
+			if getattr(sys, "frozen", False) and sys.stdin and sys.stdin.isatty():
+				try:
+					input("按任意键继续...")
+				except EOFError:
+					pass
 
 	def __step_1(self):
 		"""
@@ -192,7 +235,7 @@ class AutomaticEvaluate(object):
 					child_task.productHtml_url = productHtml_url
 				except PlaywrightTimeoutError:
 					LOG.error(f"单号 {task.order_id} 商品详情页面链接获取超时")
-					if self.GUARANTEE_COMMIT is False:
+					if self.__task_config.GUARANTEE_COMMIT is False:
 						continue
 
 				# LOG.debug(f"{task}")
@@ -227,7 +270,7 @@ class AutomaticEvaluate(object):
 			match version:
 				case 2014:
 					# 使用 AI 模型生成评价文案; 确认页面版本后再获取避免浪费 tokens
-					if self.CURRENT_AI_GROUP and self.CURRENT_AI_MODEL:
+					if self.__task_config.CURRENT_AI_GROUP and self.__task_config.CURRENT_AI_MODEL:
 						input_text: str = self.__get_text_from_ai(task.product_name)
 					# 获取已有评价内容
 					else:
@@ -240,7 +283,7 @@ class AutomaticEvaluate(object):
 
 					input_image: list = self.__get_image_paginated_version()
 				case 2024:
-					if self.CURRENT_AI_GROUP and self.CURRENT_AI_MODEL:
+					if self.__task_config.CURRENT_AI_GROUP and self.__task_config.CURRENT_AI_MODEL:
 						input_text: str = self.__get_text_from_ai(task.product_name)
 					else:
 						input_text: str = self.__get_text_infinite_scroll_version()
@@ -263,7 +306,7 @@ class AutomaticEvaluate(object):
 			if not task.productHtml_url:
 				LOG.warning(f"商品详情 {task.productHtml_url} 页面加载失败！")
 			# 保底生成评价文案
-			if self.GUARANTEE_COMMIT is True and not task.input_text:
+			if self.__task_config.GUARANTEE_COMMIT is True and not task.input_text:
 				input_text = random.choice(DEFAULT_COMMENT_TEXT_LIST)
 				LOG.warning(f'单号 {task.order_id} 的订单使用了默认文案池。')
 
@@ -300,11 +343,11 @@ class AutomaticEvaluate(object):
 		"""
 		取随机评价
 		"""
-		if not text_list or len(text_list) * 2 < self.MIN_EXISTING_PRODUCT_DESCRIPTIONS:
+		if not text_list or len(text_list) * 2 < self.__task_config.MIN_EXISTING_PRODUCT_DESCRIPTIONS:
 			LOG.info("已有评论文案过少，无法进行随机筛选！")
 			return ""
 		selected_value = random.choice(text_list)
-		if len(selected_value) > self.MIN_DESCRIPTION_CHAR_COUNT and self.is_bmp_compliant(selected_value): # 取长度大于规定个字符的评价文案。
+		if len(selected_value) > self.__task_config.MIN_DESCRIPTION_CHAR_COUNT and self.is_bmp_compliant(selected_value): # 取长度大于规定个字符的评价文案。
 			return selected_value
 		else:
 			return self.get_random_text(text_list)
@@ -348,7 +391,7 @@ class AutomaticEvaluate(object):
 			#之后重新滚动新页面高度30%，避免出现加载不完全
 
 		try:
-			if self.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
 				# 点击“只看当前商品”
 				element_to_click_2 = self.__page.wait_for_selector('#comm-curr-sku', timeout=2000)
 				element_to_click_2.click()
@@ -397,7 +440,7 @@ class AutomaticEvaluate(object):
 
 		try:
 			# 点击 “只看当前商品”
-			if self.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
 				current_radio_element = self.__page.wait_for_selector('.all-btn', timeout=2000)
 				current_radio_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待动态加载
@@ -450,17 +493,17 @@ class AutomaticEvaluate(object):
 		from pc.src.api_service import Http_XAI, Ws_SparkAI
 		while True:
 			time.sleep(2)
-			match self.CURRENT_AI_GROUP:
+			match self.__task_config.CURRENT_AI_GROUP:
 				case "XAI":
-					text = Http_XAI(content, self.CURRENT_AI_MODEL).get_response()
+					text = Http_XAI(content, self.__task_config.CURRENT_AI_MODEL).get_response()
 				case "SparkAI":
-					ws_client = Ws_SparkAI(self.CURRENT_AI_MODEL)
+					ws_client = Ws_SparkAI(self.__task_config.CURRENT_AI_MODEL)
 					ws_client.send_request(content)
 					text = ws_client.get_response()
 				case _:
-					LOG.error(f"使用了未支持的AI模型：{self.CURRENT_AI_GROUP}:{self.CURRENT_AI_MODEL}")
-			if len(text) > self.MIN_DESCRIPTION_CHAR_COUNT:
-				LOG.info(f"{self.CURRENT_AI_GROUP}({self.CURRENT_AI_MODEL}): {text}")
+					LOG.error(f"使用了未支持的AI模型：{self.__task_config.CURRENT_AI_GROUP}:{self.__task_config.CURRENT_AI_MODEL}")
+			if len(text) > self.__task_config.MIN_DESCRIPTION_CHAR_COUNT:
+				LOG.info(f"{self.__task_config.CURRENT_AI_GROUP}({self.__task_config.CURRENT_AI_MODEL}): {text}")
 				return text
 
 	def get_random_image_group(self, image_url_lists: list) -> list:
@@ -473,7 +516,7 @@ class AutomaticEvaluate(object):
 		Returns:
 			一个图片组(list): [url(str), ...]
 		"""
-		if not image_url_lists or sum(len(image_url_list) for image_url_list in image_url_lists) < self.MIN_EXISTING_PRODUCT_IMAGES:
+		if not image_url_lists or sum(len(image_url_list) for image_url_list in image_url_lists) < self.__task_config.MIN_EXISTING_PRODUCT_IMAGES:
 			LOG.info("已有评论图片过少，无法进行随机筛选！")
 			return []
 		selected_value = random.choice(image_url_lists)
@@ -559,7 +602,7 @@ class AutomaticEvaluate(object):
 			self.__requires_TuringVerification()
 
 		try:
-			if self.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
 				# 点击“只看当前商品”
 				element_to_click_2 = self.__page.wait_for_selector('#comm-curr-sku', timeout=2000)
 				element_to_click_2.click()
@@ -619,7 +662,7 @@ class AutomaticEvaluate(object):
 
 		# 点击 “只看当前商品”
 		try:
-			if self.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
 				current_radio_element = self.__page.wait_for_selector('.all-btn', timeout=2000)
 				current_radio_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待动态加载
@@ -675,7 +718,7 @@ class AutomaticEvaluate(object):
 						self.__requires_TuringVerification()
 			if image_url_list:
 				image_url_group.append(image_url_list)
-			if len(image_url_group) >= max(20, self.MIN_EXISTING_PRODUCT_IMAGES): # 评论图片充足，仅取部分; 最差情况，每组一张图也可满足 MIN_EXISTING_PRODUCT_IMAGES
+			if len(image_url_group) >= max(20, self.__task_config.MIN_EXISTING_PRODUCT_IMAGES): # 评论图片充足，仅取部分; 最差情况，每组一张图也可满足 MIN_EXISTING_PRODUCT_IMAGES
 				break
 		return self.download_image_group(self.get_random_image_group(image_url_group))
 
@@ -722,7 +765,7 @@ class AutomaticEvaluate(object):
 		try:
 			file_input_element = self.__page.wait_for_selector('xpath=//input[@type="file"]', timeout=2000) # 查找隐藏的文件上传输入框
 			# 商品评价图片
-			if file_input_element and not task.input_image and self.GUARANTEE_COMMIT is False:
+			if file_input_element and not task.input_image and self.__task_config.GUARANTEE_COMMIT is False:
 				LOG.warning(f'单号{task.order_id}的订单未上传评价图片，跳过该任务。')
 				return False
 			# 发送文件路径到文件上传输入框
@@ -738,7 +781,7 @@ class AutomaticEvaluate(object):
 		try:
 			btn_submit = self.__page.wait_for_selector('.btn-submit', timeout=2000)
 			btn_submit.hover()
-			if self.CLOSE_AUTO_COMMIT is False:
+			if self.__task_config.CLOSE_AUTO_COMMIT is False:
 				btn_submit.click()
 			self.__page.wait_for_timeout(timeout=5000) # 切换下一个评价任务的间隔
 			return True
@@ -769,7 +812,7 @@ class AutomaticEvaluate(object):
 		try:
 			# 一般来说，进入测试页面时 page 还在等待其他元素，故 timeout 不宜过大，进而确保整体性能。
 			if self.__page.wait_for_selector('.verifyBtn', timeout=1500):
-				match self.DEAL_TURING_VERIFICATION:
+				match self.__task_config.DEAL_TURING_VERIFICATION:
 					case 0:
 						raise TuringVerificationRequiredError(message="当前设置--自动退出")
 					case 1:

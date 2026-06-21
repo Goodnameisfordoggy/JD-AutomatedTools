@@ -28,7 +28,7 @@ Extraction and persistence of personal order information on JD.
 
 #### JD-LoginManager
 🚀[![快速前往](https://img.shields.io/badge/前往-JD--LoginManager-yellow?style=plastic)](JD-LoginManager)
-JD Mock Login and Cookies Management.
+JD   Mock Login and Cookies Management.
 
 #### JD-AutomaticEvaluate
 🚀[![快速前往](https://img.shields.io/badge/前往-JD--AutomaticEvaluate-red?style=plastic)](JD-AutomaticEvaluate)
