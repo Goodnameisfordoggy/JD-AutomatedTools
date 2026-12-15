@@ -128,6 +128,9 @@ JD-AutomaticEvaluate -g X -m grok-vision-beta
 
 
 # Update log
+- JD-AutomaticEvaluate-3.3.6: 新增模拟滚动特性，优化滚动效果
+- JD-AutomaticEvaluate-3.2.6: 修复命令行参数被静默丢弃的问题
+- JD-AutomaticEvaluate-3.2.5: ios端停止维护，历史积压变动提交
 - JD-AutomaticEvaluate-3.2.4: ios端新增外卖订单自动评价
 - JD-AutomaticEvaluate-3.1.4: pc异常修复
 - JD-AutomaticEvaluate-3.1.3: ios端优化

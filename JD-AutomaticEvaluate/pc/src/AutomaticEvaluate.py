@@ -1,6 +1,6 @@
 r"""
 Author: HDJ @https://github.com/Goodnameisfordoggy
-LastEditTime: 2026-04-19 21:16:54
+LastEditTime: 2026-12-15 22:23:53
 FilePath: \pythond:\LocalUsers\Goodnameisfordoggy-Gitee\JD-Automated-Tools\JD-AutomaticEvaluate\pc\src\AutomaticEvaluate.py
 Description: @VSCode
 
@@ -31,6 +31,7 @@ from pc.src.data import EvaluationTask, TuringVerificationRequiredError, Network
 from pc.src.logger import get_logger, init_logger
 from pc.src.loginManager import JDCookieLogin
 from common.utils import *
+from pc.src.human_like import human_scroll_element_into_view
 LOG = get_logger()
 
 @dataclass
@@ -258,15 +259,18 @@ class AutomaticEvaluate(object):
 
 			version = None
 			try:
-				if self.__page.wait_for_selector('.all-btn', timeout=2000):
+				if self.__page.wait_for_selector('.all-btn', timeout=10000):
 					version = 2024
 			except PlaywrightTimeoutError:
-				# 目前来看JD国际等商品使用的是2014的界面，直接简单粗暴匹配两个关键元素
+				LOG.debug('商品详情页未检测到 2024 版本特征')
+			# 兼容部分使用 2014 版本详情页的商品，直接简单粗暴匹配两个关键元素
+			if version is None:
 				try:
-					if self.__page.wait_for_selector('li[data-tab="trigger"][data-anchor="#comment"]', timeout=2000):
+					if self.__page.wait_for_selector('li[data-tab="trigger"][data-anchor="#comment"]', timeout=10000):
 						version = 2014
 				except PlaywrightTimeoutError:
-					self.__requires_TuringVerification()
+					LOG.debug('商品详情页未检测到 2014 版本特征')
+			
 			match version:
 				case 2014:
 					# 使用 AI 模型生成评价文案; 确认页面版本后再获取避免浪费 tokens
@@ -433,6 +437,8 @@ class AutomaticEvaluate(object):
 		# 点击 “全部评价”
 		try:
 			all_btn_element = self.__page.wait_for_selector('.all-btn', timeout=2000)
+			human_scroll_element_into_view(self.__page, all_btn_element)
+			self.__page.wait_for_timeout(timeout=200)
 			all_btn_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待元素加载
 		except PlaywrightTimeoutError:
@@ -441,7 +447,7 @@ class AutomaticEvaluate(object):
 		try:
 			# 点击 “只看当前商品”
 			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
-				current_radio_element = self.__page.wait_for_selector('.all-btn', timeout=2000)
+				current_radio_element = self.__page.wait_for_selector('div:has-text("当前商品")', timeout=2000)
 				current_radio_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待动态加载
 		except PlaywrightTimeoutError:
@@ -461,8 +467,8 @@ class AutomaticEvaluate(object):
 			if not item:
 				LOG.info(f"已经滚动到最后一个元素! 需求个数: {max_scrolls} ,实际个数: {item_index + 1}")
 				break
-			# 向下滚动，将元素平滑滚动到视图中；对 item 元素进行滚动时需要其可见
-			self.__page.evaluate("element => element.scrollIntoView({behavior: 'smooth', block: 'center'})", item)
+			# 用 mouse.wheel 逐步滚动将元素带入视口，避免 smooth scroll 与虚拟列表冲突
+			human_scroll_element_into_view(self.__page, item)
 			# 获取评价文本
 			try:
 				text_element = item.wait_for_selector('.jdc-pc-rate-card-main-desc', state="visible", timeout=3000)
@@ -654,6 +660,8 @@ class AutomaticEvaluate(object):
 		# 点击 “全部评价”
 		try:
 			all_btn_element = self.__page.wait_for_selector('.all-btn', timeout=2000)
+			human_scroll_element_into_view(self.__page, all_btn_element)
+			self.__page.wait_for_timeout(timeout=200)
 			all_btn_element.click()
 			self.__page.wait_for_timeout(timeout=1000)
 		except PlaywrightTimeoutError:
@@ -663,7 +671,7 @@ class AutomaticEvaluate(object):
 		# 点击 “只看当前商品”
 		try:
 			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
-				current_radio_element = self.__page.wait_for_selector('.all-btn', timeout=2000)
+				current_radio_element = self.__page.wait_for_selector('div:has-text("当前商品")', timeout=2000)
 				current_radio_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待动态加载
 		except PlaywrightTimeoutError:
@@ -683,6 +691,10 @@ class AutomaticEvaluate(object):
 			if not item:
 				LOG.info(f"已经滚动到最后一个元素! 需求个数: {max_scrolls} ,实际个数: {item_index + 1}")
 				break
+			# 用 mouse.wheel 逐步滚动将元素带入视口，避免 smooth scroll 与虚拟列表冲突
+			# human_scroll_element_into_view(self.__page, item)
+			# 暂保留smooth scroll，防止 human_scroll_element_into_view 后点击图片导致的元素快速变动，
+			# 并持续观测平滑滚动的稳定性
 			# 向下滚动，将元素平滑滚动到视图中；对 item 元素进行滚动时需要其可见
 			self.__page.evaluate("element => element.scrollIntoView({behavior: 'smooth', block: 'center'})", item)
 			# 获取图片 url
@@ -780,6 +792,8 @@ class AutomaticEvaluate(object):
 		self.__page.wait_for_timeout(timeout=max(5, len(task.input_image) * 2.5) * 1000) # 等待图片上传完成
 		try:
 			btn_submit = self.__page.wait_for_selector('.btn-submit', timeout=2000)
+			human_scroll_element_into_view(self.__page, btn_submit)
+			self.__page.wait_for_timeout(timeout=200)
 			btn_submit.hover()
 			if self.__task_config.CLOSE_AUTO_COMMIT is False:
 				btn_submit.click()
@@ -847,7 +861,9 @@ class AutomaticEvaluate(object):
 
 	@sync_retry(max_retries=3, retry_delay=2, exceptions=(PlaywrightTimeoutError,))
 	def __load_page(self, url: str, timeout: float):
-		return self.__page.goto(url, timeout=timeout)
+		res = self.__page.goto(url, timeout=timeout)
+		self.__requires_TuringVerification()
+		return res
 
 
 class ShowSupportedTableAction(argparse.Action):
