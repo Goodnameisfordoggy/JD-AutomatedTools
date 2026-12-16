@@ -708,9 +708,9 @@ class AutomaticEvaluate(object):
 					try:
 						preview_image_element = self.__page.wait_for_selector('.jdc-pc-media-preview-image', state="visible", timeout=2000) # 等待预览图可见
 						if preview_image_element:
-							style = self.__page.evaluate("element => element.getAttribute('style')", preview_image_element)
+							src = preview_image_element.get_attribute("src")
 							# 使用正则表达式提取图片 URL
-							url_match = re.search(r'https://img[^"\']+\.jpg', style)
+							url_match = re.search(r'https://img[^"\']+\.jpg', src)
 							if url_match:
 								url = url_match.group(0)
 								image_url_list.append(url)
