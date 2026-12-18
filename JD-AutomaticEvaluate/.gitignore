@@ -1,10 +1,13 @@
 # project
 .idea/
 .vscode/
-ignore/
 temp/
+hooks/
+ignore/
+browsers/
 resources/
 *[0-9].*
 commit.bat
 cookies.json
+build.py
 authenticate.py

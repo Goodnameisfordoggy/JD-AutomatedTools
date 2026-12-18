@@ -1,6 +1,6 @@
 # JD-AutomaticEvaluate
 
-![Latest Version](https://img.shields.io/badge/Version-JD--AutomaticEvaluate--3.3.7-%23DCF30D?style=plastic&logo=github&logoColor=white&labelColor=%23282425&color=%239E2E2E)
+![Latest Version](https://img.shields.io/badge/Version-JD--AutomaticEvaluate--3.3.8-%23DCF30D?style=plastic&logo=github&logoColor=white&labelColor=%23282425&color=%239E2E2E)
 [![Latest Releases](https://img.shields.io/badge/dynamic/json?url=https://api.github.com/repos/Goodnameisfordoggy/JD-AutomatedTools/releases/latest&query=$.tag_name&label=Latest%20Release&labelColor=%23282425&color=%23F3840D&style=plastic&logo=github&logoColor=white)](https://github.com/Goodnameisfordoggy/JD-AutomatedTools/releases/latest)
 
 ## 简介
@@ -23,7 +23,7 @@
 - 若有JD大药房的商品订单请在运行工具前提前前往评价页面进行授权，经测试，目前一号一次一劳永逸；
 
 # 🚀 快速开始 🚀🚀🚀
-- python版本使用3.12, 建议版本3.8+
+- `python`版本`3.12`
 - 创建虚拟环境`python -m venv <venv_name>`
 - 激活虚拟环境
   - Windows： `.\<venv_name>\Scripts\activate`
@@ -34,9 +34,9 @@
 ```
 # 所有参数已设置好默认值，如需改动请往下阅读
 # 使用默认参数运行
-# 使用命令行运行 py 入口文件
+# 方法1. 命令行运行 py 入口文件
 python JDpc-AutomaticEvaluate.py
-# 或直接运行 exe 文件
+# 方法2. 直接运行 exe 文件
 JD-AutomaticEvaluate.exe
 ```
 
@@ -45,36 +45,36 @@ JD-AutomaticEvaluate.exe
 #### 📘 基础参数
 | 参数名称 | 类型 | 默认值 | 功能描述 |
 |--|--|--|--|
-| `-h` `-help` | `action` | `None` | 显示帮助文档 |
-| `-v` `-version` | `action` | `None` | 显示版本信息 |
-| `-T` `--supported-table` | `action` | `None` | 显示已支持的ai模型信息 |
+| `-h` `-help` | `action` | `❌` | 显示帮助文档 |
+| `-v` `-version`<br>`-V` `-Version` | `action` | `❌` | 显示版本信息 |
+| `-T` `--supported-table` | `action` | `❌` | 显示已支持的ai模型信息 |
 | `-L` `--log-level` | `str` | `INFO` | 调整日志记录的等级，终端输出与文件记录共用 |
 
 #### 📏 内容校验
 | 参数名称 | 类型 | 默认值 | 功能描述 |
 |--|--|--|--|
-| `MIN_EXISTING_PRODUCT_DESCRIPTIONS`<br>`-md` `--min-descriptions` | `int`   | `15` | 商品需至少有 **X 条真实文案**📝，工具才会读取已有文案 |
-| `MIN_EXISTING_PRODUCT_IMAGES`<br>`-mi` `--min-images` | `int`   | `15` | 商品需至少有 **X 张真实图片**🖼️，工具才会读取已有图片 |
+| `MIN_EXISTING_PRODUCT_DESCRIPTIONS`<br>`-md` `--min-descriptions` | `int`   | `15` | 商品需至少有 **X 条真实文案**📝，工具才会抽取已有文案 |
+| `MIN_EXISTING_PRODUCT_IMAGES`<br>`-mi` `--min-images` | `int`   | `15` | 商品需至少有 **X 张真实图片**🖼️，工具才会抽取已有图片 |
 | `MIN_DESCRIPTION_CHAR_COUNT`<br>`-mc` `--min-charcount` | `int`   | `60` | ✍️评论文案最少字数限制（例：JD优质评价需 ≥60 字）   |
 
 #### ⚙️ 灵活配置
 | 参数名称 | 类型 | 默认值 | 功能描述 |
 |--|--|--|--|
-| `CLOSE_SELECT_CURRENT_PRODUCT`<br>`-cscp` `--close-select-current-product` | `action`  | `False` | 关闭❌仅查看当前商品：`True`=获取商详页面所有评论，`False`=仅获取当前商品的评论 |
-| `CLOSE_AUTO_COMMIT`<br>`-cac` `--close-auto-commit` | `action`  | `False` | 关闭❌自动提交：`True`=填充评价内容后不提交，`False`=自动提交 |
+| `SELECT_CURRENT_PRODUCT`<br>`-cscp` `select-current-product`<br>`--no-select-current-product` | `action`  | `True` | 仅查看当前商品：<br>`True`=仅获取商品详情中当前购买规格的评论信息作为样本空间；<br>`False`=获取商品详情中所有规格的评论信息作为样本空间，可能会导致❌评论准确性降低。 |
+| `AUTO_COMMIT`<br>`-cac` `--auto-commit`<br>`--no-auto-commit` | `action`  | `True` | 自动提交：<br>`True`=在自动填充完评价页面后将自动点击提交按钮；<br>`False`=不会❌自动点击提交，预留额外时间供手动提交。 |
 
 
 #### 🛠️ 关键防护与异常处理
 | 参数名称 | 类型 | 默认值 | 功能描述 |
 |--|--|--|--|
-| `DEAL_TURING_VERIFCATION`<br>`-dtv` `--deal-turing-verification` | `int`   | `0`   | ⚠️ 图灵测试处理：`0`=触发即退出，`1`=阻塞等待手动验证后继续运行  |
-| `GUARANTEE_COMMIT`<br>`-gc` `--guarantee-commit` | `action`  | `False`   | ⛔ 保底评价：`True`=获取不到已有数据时用默认文案确保提交，`False`=不启用 |
+| `DEAL_TURING_VERIFCATION`<br>`-dtv` `--deal-turing-verification` | `int`   | `0`   | ⚠️ 图灵测试处理：<br>`0`=触发即退出，`1`=阻塞等待手动验证后继续运行  |
+| `GUARANTEE_COMMIT`<br>`-gc` `--guarantee-commit` | `action`  | `False`   | ⛔ 保底评价：<br>`True`=在获取到的已有信息不满足全部限制条件时，仅使用默认文本评价并提交；`False`=跳过当前评价任务。 |
 
 #### 🤖 AI 智能生成
 | 参数名称 | 类型 | 默认值 | 功能描述 |
 |--|--|--|--|
-| `CURRENT_AI_GROUP`<br>`-g` `--ai-group` | `str` | `None`   | 🤖 模型组别（如 `Spark`）|
-| `CURRENT_AI_MODEL`<br>`-m` `--ai-model` | `str` | `None`   | 🤖 模型名称（如 `Lite`）|
+| `CURRENT_AI_GROUP`<br>`-g` `--ai-group` | `str` | `❌`   | 🤖 模型组别（如 `Spark`）|
+| `CURRENT_AI_MODEL`<br>`-m` `--ai-model` | `str` | `❌`   | 🤖 模型名称（如 `Lite`）|
 
 ### 参数使用示例
 ```
@@ -95,7 +95,7 @@ JD-AutomaticEvaluate -g X -m grok-beta
 请仔细阅读上述参数功能后再使用
 ```
 # 不要同时使用功能互斥的参数
-❌JD-AutomaticEvaluate --close-auto-commit --guarantee-commit
+❌JD-AutomaticEvaluate --no-auto-commit --guarantee-commit
 ```
 
 ## 📦 exe模式
@@ -111,8 +111,8 @@ pyinstaller --onefile --add-data="C:\Users\your_username\AppData\Local\ms-playwr
 
 对于本项目，跨系统通用的持久化配置环境变量的方法(以xAI为例)
 ```
-# 在项目根目录下
-echo XAI_API_KEY=your_API_key >> .env
+# 在项目根目录下找到 .env 文件添加如下内容：
+XAI_API_KEY=your_API_key
 ```
 当然也可以使用常见的环境变量配置方法，在这里就不做赘述了QwQ
 ```
@@ -128,6 +128,7 @@ JD-AutomaticEvaluate -g X -m grok-vision-beta
 
 
 # Update log
+- JD-AutomaticEvaluate-3.3.8: 新增版本记录文件，优化命令行参数语义
 - JD-AutomaticEvaluate-3.3.7: 修复图片提取失败的问题
 - JD-AutomaticEvaluate-3.3.6: 新增模拟滚动特性，优化滚动效果
 - JD-AutomaticEvaluate-3.2.6: 修复命令行参数被静默丢弃的问题

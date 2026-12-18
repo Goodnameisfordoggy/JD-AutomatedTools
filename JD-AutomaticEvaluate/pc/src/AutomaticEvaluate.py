@@ -1,6 +1,6 @@
 r"""
 Author: HDJ @https://github.com/Goodnameisfordoggy
-LastEditTime: 2026-12-15 22:23:53
+LastEditTime: 2026-12-18 19:02:43
 FilePath: \pythond:\LocalUsers\Goodnameisfordoggy-Gitee\JD-Automated-Tools\JD-AutomaticEvaluate\pc\src\AutomaticEvaluate.py
 Description: @VSCode
 
@@ -30,23 +30,35 @@ from pc.src import TEMP_IMAGE_DIR, is_containerized
 from pc.src.data import EvaluationTask, TuringVerificationRequiredError, NetworkError, DEFAULT_COMMENT_TEXT_LIST
 from pc.src.logger import get_logger, init_logger
 from pc.src.loginManager import JDCookieLogin
-from common.utils import *
 from pc.src.human_like import human_scroll_element_into_view
+from common.utils import *
+from version import __version__
 LOG = get_logger()
 
 @dataclass
 class AutomaticEvaluateConfig:
 	"""运行参数"""
-	MIN_EXISTING_PRODUCT_DESCRIPTIONS: int = 15  	# 商品已有文案的最少数量 | 真实评论文案多余这个数脚本才会正常获取已有文案。
-	MIN_EXISTING_PRODUCT_IMAGES: int = 15        	# 商品已有图片的最少数量 | 真实评论图片多余这个数脚本才会正常获取已有图片。
-	MIN_DESCRIPTION_CHAR_COUNT: int = 60         	# 评论文案的最少字数 | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。
-	CLOSE_SELECT_CURRENT_PRODUCT: bool = False   	# 关闭仅查看当前商品 | 启用此设置，在获取已有评论文案与图片时将查看商品所有商品评论信息，关闭可能会导致评论准确性降低
-	CLOSE_AUTO_COMMIT: bool = False                 # 关闭自动提交 | 启用此设置，在自动填充完评价页面后将不会自动点击提交按钮
-	DEAL_TURING_VERIFICATION: int = 0           	# 图灵测试的处理 | 0触发测试直接退出，1阻塞等待手动处理
-	GUARANTEE_COMMIT: bool = False                  # 保底评价 | 在获取不到已有信息时使用文本默认评价并提交
-	CURRENT_AI_GROUP: str = ""                   	# AI模型的组别名称 | 使用AI模型生成评论文案
-	CURRENT_AI_MODEL: str = ""                   	# AI模型的名称 | 使用AI模型生成评论文案
-	LOG_LEVEL: str = "INFO"                         # 日志记录等级
+	# 商品已有文案的最少数量 | 真实评论文案多余这个数脚本才会正常获取已有文案。
+	MIN_EXISTING_PRODUCT_DESCRIPTIONS: int = 15
+	# 商品已有图片的最少数量 | 真实评论图片多余这个数脚本才会正常获取已有图片。
+	MIN_EXISTING_PRODUCT_IMAGES: int = 15
+	# 评论文案的最少字数 | 在已有评论中随机筛选文案的限制条件，JD优质评价要求60字以上。
+	MIN_DESCRIPTION_CHAR_COUNT: int = 60
+	# 仅查看当前商品 | True:在获取已有评论文案与图片时，仅获取商品详情中当前购买规格的评论信息作为样本空间；
+	# False:获取商品详情中所有规格的评论信息作为样本空间，可能会导致评论准确性降低。       	
+	SELECT_CURRENT_PRODUCT: bool = True
+	# 自动提交 | True:在自动填充完评价页面后将自动点击提交按钮；False:跳过自动点击提交，预留额外时间供手动提交。
+	AUTO_COMMIT: bool = True
+	# 图灵测试的处理 | 0:触发测试直接退出，1:阻塞等待手动处理。
+	DEAL_TURING_VERIFICATION: int = 0
+	# 保底提交 | True:在获取到的已有信息不满足全部限制条件时，仅使用默认文本评价并提交；False:跳过当前评价任务。
+	GUARANTEE_COMMIT: bool = False
+	# AI模型的组别名称 | 使用AI模型生成评论文案。
+	CURRENT_AI_GROUP: str = ""
+	# AI模型的名称 | 使用AI模型生成评论文案。
+	CURRENT_AI_MODEL: str = ""
+	# 日志记录等级。
+	LOG_LEVEL: str = "INFO"
 
 
 class AutomaticEvaluate(object):
@@ -65,30 +77,99 @@ class AutomaticEvaluate(object):
 		else:
 			self.__parse_args_from_env()
 		LOG.debug(f"Exec args:\n{json.dumps(asdict(self.__task_config), indent=4 , ensure_ascii=False)}")
-			
+		# 参数冲突校验
+		if self.__task_config.AUTO_COMMIT is False and self.__task_config.GUARANTEE_COMMIT is True:
+			LOG.error("参数冲突: 使用 GUARANTEE_COMMIT【True】必须确保 AUTO_COMMIT【True】")
+			sys.exit(0)
+		sys.exit(0)
+
 	def __parse_args_from_cmd(self):
 		"""解析命令行参数，并直接修改类属性"""
 		parser = argparse.ArgumentParser(
 			description="参数详情请查看：https://github.com/Goodnameisfordoggy/JD-AutomatedTools/tree/main/JD-AutomaticEvaluate",
 			prog="JD-AutomaticEvaluate")
 
-		parser.add_argument('-v', '--version', action='version', version='%(prog)s version: 2.9.19')
-		parser.add_argument('-T', '--supported-table', action=ShowSupportedTableAction, help="show supported AI groups and models")
-		parser.add_argument('-L', '--log-level', type=str, default="INFO", dest="log_level", help="DEBUG < INFO < WARNING < ERROR < CRITICAL")
+		parser.add_argument(
+			'-v', '-V', '--version', '--Version', 
+			action='version', 
+			version=f'%(prog)s version: {__version__}')
+		parser.add_argument(
+			'-T', '--supported-table', 
+			action=ShowSupportedTableAction, 
+			help="show supported AI groups and models")
+		parser.add_argument(
+			'-L', '--log-level', 
+			type=str, 
+			default="INFO", 
+			dest="log_level", 
+			help="DEBUG < INFO < WARNING < ERROR < CRITICAL")
 
 		auto_settings = parser.add_argument_group(title="自动化设置")
-		auto_settings.add_argument('-md', '--min-descriptions', type=int, default=15, dest="min_existing_product_descriptions", help="商品已有文案的最少数量(15) | 真实评论文案多余这个数工具才会正常获取已有文案。")
-		auto_settings.add_argument('-mi', '--min-images', type=int, default=15, dest="min_existing_product_images", help="商品已有图片的最少数量(15) | 真实评论图片多余这个数工具才会正常获取已有图片。")
-		auto_settings.add_argument('-mc', '--min-charcount', type=int, default=60, dest="min_description_char_count", help="评论文案的最少字数(60) | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。")
+		auto_settings.add_argument(
+			'-md', '--min-descriptions',
+			type=int,
+			default=15,
+			dest="min_existing_product_descriptions",
+			metavar="<文案数量下限>",
+			help="商品已有文案的最少数量(15) | 真实评论文案多余这个数工具才会正常获取已有文案。")
+		auto_settings.add_argument(
+			'-mi', '--min-images',
+			type=int,
+			default=15,
+			dest="min_existing_product_images",
+			metavar="<图片数量下限>",
+			help="商品已有图片的最少数量(15) | 真实评论图片多余这个数工具才会正常获取已有图片。")
+		auto_settings.add_argument(
+			'-mc', '--min-charcount',
+			type=int,
+			default=60,
+			dest="min_description_char_count",
+			metavar="<字符数量下限>",
+			help="评论文案的最少字数(60) | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。")
+		
 		# 使用 store_true 动作：如果命令行传入 --auto-commit 参数，则 auto_commit 为 True，否则为 False
-		auto_settings.add_argument('-cscp', '--close-select-current-product', action='store_true', default=False, dest="close_select_current_product", help="关闭仅查看当前商品 | 启用此设置，在获取已有评论文案与图片时将查看商品所有商品评论信息，关闭可能会导致评论准确性降低")
-		auto_settings.add_argument('-cac', '--close-auto-commit', action='store_true', default=False, dest="close_auto_commit", help="关闭自动提交 | 启用此设置，在自动填充完评价页面后将不会自动点击提交按钮")
-		auto_settings.add_argument('-dtv', '--deal-turing-verification', type=int, choices=[0, 1], default=0, dest="deal_turing_verification", help="图灵测试的处理| 0触发测试直接退出，1阻塞等待手动处理")
-		auto_settings.add_argument('-gc', '--guarantee-commit', action='store_true', default=False, dest="guarantee_commit", help="保底评价 | 在获取不到已有信息时使用文本默认评价并提交")
-
+		# 使用 BooleanOptionalAction 会自动生成反义参数如：定义了长参数 --auto-commit，自动生成反义的 --no-auto-commit
+		auto_settings.add_argument(
+			'-scp', '--select-current-product',
+			action=argparse.BooleanOptionalAction,
+			default=True,
+			dest="select_current_product",
+			help="仅查看当前商品 | True:在获取已有评论文案与图片时，仅获取商品详情中当前购买规格的评论信息作为样本空间；False:获取商品详情中所有规格的评论信息作为样本空间，可能会导致评论准确性降低。")
+		auto_settings.add_argument(
+			'-ac', '--auto-commit',
+			action=argparse.BooleanOptionalAction,
+			default=True,
+			dest="auto_commit",
+			help="自动提交 | True:在自动填充完评价页面后将自动点击提交按钮；False:跳过自动点击提交，预留额外时间供手动提交。")
+		auto_settings.add_argument(
+			'-dtv', '--deal-turing-verification',
+			type=int,
+			choices=[0, 1],
+			default=0,
+			dest="deal_turing_verification",
+			help="图灵测试的处理| 0触发测试直接退出，1阻塞等待手动处理")
+		auto_settings.add_argument(
+			'-gc', '--guarantee-commit',
+			action='store_true',
+			default=False,
+			dest="guarantee_commit",
+			help="保底提交 | True:在获取到的已有信息不满足全部限制条件时，仅使用默认文本评价并提交；False:跳过当前评价任务。")
+		
 		ai_settings = parser.add_argument_group(title="AI设置", description="-g 与 -m 需同时设置;")
-		ai_settings.add_argument('-g', '--ai-group', type=str, default=None, dest="current_ai_group", help="AI模型的组别名称 | 使用AI模型生成评论文案")
-		ai_settings.add_argument('-m', '--ai-model', type=str, default=None, dest="current_ai_model", help="AI模型的名称 | 使用AI模型生成评论文案")
+		ai_settings.add_argument(
+			'-g', '--ai-group',
+			type=str,
+			default=None,
+			dest="current_ai_group",
+			metavar="<组别名称>",
+			help="AI模型的组别名称 | 使用AI模型生成评论文案")
+		ai_settings.add_argument(
+			'-m', '--ai-model',
+			type=str,
+			default=None,
+			dest="current_ai_model",
+			metavar="<模型名称>",
+			help="AI模型的名称 | 使用AI模型生成评论文案")
 		args = parser.parse_args()  # 解析命令行参数
 
 		# 直接使用 dest 参数的全大写形式更新配置属性
@@ -395,7 +476,7 @@ class AutomaticEvaluate(object):
 			#之后重新滚动新页面高度30%，避免出现加载不完全
 
 		try:
-			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.SELECT_CURRENT_PRODUCT is True:
 				# 点击“只看当前商品”
 				element_to_click_2 = self.__page.wait_for_selector('#comm-curr-sku', timeout=2000)
 				element_to_click_2.click()
@@ -446,7 +527,7 @@ class AutomaticEvaluate(object):
 
 		try:
 			# 点击 “只看当前商品”
-			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.SELECT_CURRENT_PRODUCT is True:
 				current_radio_element = self.__page.wait_for_selector('div:has-text("当前商品")', timeout=2000)
 				current_radio_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待动态加载
@@ -507,9 +588,9 @@ class AutomaticEvaluate(object):
 					ws_client.send_request(content)
 					text = ws_client.get_response()
 				case _:
-					LOG.error(f"使用了未支持的AI模型：{self.__task_config.CURRENT_AI_GROUP}:{self.__task_config.CURRENT_AI_MODEL}")
+					LOG.error(f"使用了未支持的AI模型：【{self.__task_config.CURRENT_AI_GROUP}:{self.__task_config.CURRENT_AI_MODEL}】")
 			if len(text) > self.__task_config.MIN_DESCRIPTION_CHAR_COUNT:
-				LOG.info(f"{self.__task_config.CURRENT_AI_GROUP}({self.__task_config.CURRENT_AI_MODEL}): {text}")
+				LOG.info(f"【{self.__task_config.CURRENT_AI_GROUP}:{self.__task_config.CURRENT_AI_MODEL}】：{text}")
 				return text
 
 	def get_random_image_group(self, image_url_lists: list) -> list:
@@ -608,7 +689,7 @@ class AutomaticEvaluate(object):
 			self.__requires_TuringVerification()
 
 		try:
-			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.SELECT_CURRENT_PRODUCT is True:
 				# 点击“只看当前商品”
 				element_to_click_2 = self.__page.wait_for_selector('#comm-curr-sku', timeout=2000)
 				element_to_click_2.click()
@@ -670,7 +751,7 @@ class AutomaticEvaluate(object):
 
 		# 点击 “只看当前商品”
 		try:
-			if self.__task_config.CLOSE_SELECT_CURRENT_PRODUCT is False:
+			if self.__task_config.SELECT_CURRENT_PRODUCT is True:
 				current_radio_element = self.__page.wait_for_selector('div:has-text("当前商品")', timeout=2000)
 				current_radio_element.click()
 			self.__page.wait_for_timeout(timeout=1000) # 等待动态加载
@@ -795,8 +876,10 @@ class AutomaticEvaluate(object):
 			human_scroll_element_into_view(self.__page, btn_submit)
 			self.__page.wait_for_timeout(timeout=200)
 			btn_submit.hover()
-			if self.__task_config.CLOSE_AUTO_COMMIT is False:
+			if self.__task_config.AUTO_COMMIT is True:
 				btn_submit.click()
+			else:
+				self.__page.wait_for_timeout(timeout=5000) # 预留时间手动提交
 			self.__page.wait_for_timeout(timeout=5000) # 切换下一个评价任务的间隔
 			return True
 		except Exception as err:
@@ -832,7 +915,7 @@ class AutomaticEvaluate(object):
 					case 1:
 						self.__handle_TuringVerification()
 					case _ as e:
-						LOG.error(f"DEAL_TURING_VERIFICATION 参数所选值 {e} 非法！")
+						LOG.error(f"DEAL_TURING_VERIFICATION 参数所选值 【{e}】 非法！")
 		except PlaywrightTimeoutError:
 			pass
 		return False
