@@ -1,6 +1,6 @@
 r"""
 Author: HDJ @https://github.com/Goodnameisfordoggy
-LastEditTime: 2026-12-18 19:02:43
+LastEditTime: 2026-12-19 23:08:40
 FilePath: \pythond:\LocalUsers\Goodnameisfordoggy-Gitee\JD-Automated-Tools\JD-AutomaticEvaluate\pc\src\AutomaticEvaluate.py
 Description: @VSCode
 
@@ -81,7 +81,6 @@ class AutomaticEvaluate(object):
 		if self.__task_config.AUTO_COMMIT is False and self.__task_config.GUARANTEE_COMMIT is True:
 			LOG.error("参数冲突: 使用 GUARANTEE_COMMIT【True】必须确保 AUTO_COMMIT【True】")
 			sys.exit(0)
-		sys.exit(0)
 
 	def __parse_args_from_cmd(self):
 		"""解析命令行参数，并直接修改类属性"""
