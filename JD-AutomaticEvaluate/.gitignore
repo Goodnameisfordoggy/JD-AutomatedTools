@@ -4,10 +4,11 @@
 temp/
 hooks/
 ignore/
+profiles/
 browsers/
 resources/
 *[0-9].*
-commit.bat
+commit.py
 cookies.json
 build.py
 authenticate.py

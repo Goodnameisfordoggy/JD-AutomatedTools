@@ -13,10 +13,19 @@ Description: @VSCode
 Copyright (c) 2024-2026 by HDJ, All Rights Reserved.
 """
 import os
-ENV_PATH = os.path.join(os.getcwd(), ".env")
-COOKIES_DIR = os.path.join(os.getcwd(), "pc", "cookies")
-LOGS_DIR = os.path.join(os.getcwd(), "pc", "logs")
-TEMP_IMAGE_DIR =os.path.join(os.getcwd(), "pc", "temp", "img")
+
+from pathlib import Path
+
+ENV_PATH = Path.cwd() / ".env"
+COOKIES_DIR = Path.cwd() / "pc" / "cookies"
+# 持久化 profile 基目录：每个账号一个子目录，模拟"同一账号的同一台设备回来"
+PROFILES_DIR = Path.cwd() / "pc" / "profiles"
+# 账号 profile 默认目录/初始化目录名称
+DEFAULT_PROFILE_DIR = PROFILES_DIR / "default"
+
+LOGS_DIR = Path.cwd() / "pc" / "logs"
+TEMP_IMAGE_DIR = Path.cwd() / "pc" / "temp" / "img"
+
 
 def is_containerized() -> bool:
     # 手动环境变量
@@ -24,6 +33,6 @@ def is_containerized() -> bool:
         return True
 
     # /.dockerenv
-    if os.path.exists("/.dockerenv"):
+    if Path("/.dockerenv").exists():
         return True
     return False

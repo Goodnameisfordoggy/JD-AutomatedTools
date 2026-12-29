@@ -14,7 +14,7 @@ Copyright (c) 2024-2026 by HDJ, All Rights Reserved.
 """
 # 版本信息
 MAJOR = 3
-MINOR = 3
+MINOR = 4
 PATCH = 9
 BUILD = 2
 

@@ -38,6 +38,8 @@ LOG = get_logger()
 @dataclass
 class AutomaticEvaluateConfig:
 	"""运行参数"""
+	# 账号标识（昵称） | 本地管理账号的依据，暂定用账号昵称作为标识。
+	ACCOUNT_IDENTIFIER: str = ""
 	# 商品已有文案的最少数量 | 真实评论文案多余这个数脚本才会正常获取已有文案。
 	MIN_EXISTING_PRODUCT_DESCRIPTIONS: int = 15
 	# 商品已有图片的最少数量 | 真实评论图片多余这个数脚本才会正常获取已有图片。
@@ -81,6 +83,9 @@ class AutomaticEvaluate(object):
 		if self.__task_config.AUTO_COMMIT is False and self.__task_config.GUARANTEE_COMMIT is True:
 			LOG.error("参数冲突: 使用 GUARANTEE_COMMIT【True】必须确保 AUTO_COMMIT【True】")
 			sys.exit(0)
+		# 参数值修整
+		if self.__task_config.ACCOUNT_IDENTIFIER:
+			self.__task_config.ACCOUNT_IDENTIFIER = self.__task_config.ACCOUNT_IDENTIFIER.strip()
 
 	def __parse_args_from_cmd(self):
 		"""解析命令行参数，并直接修改类属性"""
@@ -89,21 +94,31 @@ class AutomaticEvaluate(object):
 			prog="JD-AutomaticEvaluate")
 
 		parser.add_argument(
-			'-v', '-V', '--version', '--Version', 
-			action='version', 
+			'-v', '-V', '--version', '--Version',
+			action='version',
 			version=f'%(prog)s version: {__version__}')
 		parser.add_argument(
-			'-T', '--supported-table', 
-			action=ShowSupportedTableAction, 
+			'-T', '--supported-table',
+			action=ShowSupportedTableAction,
+			nargs=0,
 			help="show supported AI groups and models")
 		parser.add_argument(
-			'-L', '--log-level', 
-			type=str, 
-			default="INFO", 
-			dest="log_level", 
+			'-L', '--log-level',
+			type=str,
+			default="INFO",
+			dest="log_level",
 			help="DEBUG < INFO < WARNING < ERROR < CRITICAL")
 
 		auto_settings = parser.add_argument_group(title="自动化设置")
+		auto_settings.add_argument(
+			'-a', '--account-identifier',
+			action=ShowAccountsSelectedAction,
+			nargs="?",
+			type=str,
+			default="",
+			dest="ACCOUNT_IDENTIFIER",
+			help="账号标识（昵称） | 本地管理账号的依据，暂定用账号昵称作为标识。"
+		)
 		auto_settings.add_argument(
 			'-md', '--min-descriptions',
 			type=int,
@@ -205,17 +220,17 @@ class AutomaticEvaluate(object):
 		"""主循环"""
 		try:
 			init_logger(self.__task_config.LOG_LEVEL)
-			if self.__task_config.CURRENT_AI_MODEL or self.__task_config.CURRENT_AI_GROUP:
-				from pc.src.api_service import init_env
-				init_env()
+			# if self.__task_config.CURRENT_AI_MODEL or self.__task_config.CURRENT_AI_GROUP:
+			from pc.src.api_service import init_env
+			init_env()
 			cookies_str = os.getenv("JD_PC_ACCOUNT_COOKIES")
 			if cookies_str:
 				# 服务器运行
 				LOG.info(f"取用 JD_PC_ACCOUNT_COOKIES 中的 Cookies")
-				self.__page, _ = JDCookieLogin().logInWithCookies(cookies_string=cookies_str)
+				self.__page, _ = JDCookieLogin(headless=True).logInWithCookies(cookies_string=cookies_str)
 			else:
 				# 本地运行
-				self.__page, _ = JDCookieLogin().manualLogInAndGetCookies()
+				self.__page, _ = JDCookieLogin(account=self.__task_config.ACCOUNT_IDENTIFIER).manualLogInAndGetCookies()
 			self.__init_image_directory(TEMP_IMAGE_DIR)
 
 			for task in self.__generate_task():
@@ -249,6 +264,12 @@ class AutomaticEvaluate(object):
 		page = 1 # 起始页
 		while True:
 			url_1 = f'https://club.jd.com/myJdcomments/myJdcomment.action?sort=0&page={page}' # 待评价订单页面
+
+			try:
+				self.__load_page(url_1, timeout=20000)
+			except PlaywrightTimeoutError:
+				raise NetworkError(message=f"页面加载超时：{url_1}")
+
 			try:
 				# 等待结束标志
 				if self.__page.wait_for_selector('.tip-icon', timeout=5000):
@@ -256,11 +277,6 @@ class AutomaticEvaluate(object):
 					break
 			except PlaywrightTimeoutError:
 				LOG.info('结束标志未出现！')
-
-			try:
-				self.__load_page(url_1, timeout=20000)
-			except PlaywrightTimeoutError:
-				raise NetworkError(message=f"页面加载超时：{url_1}")
 
 			btn_elements: list = self.__page.locator('.btn-def').element_handles()
 			for btn_element in btn_elements:
@@ -948,11 +964,49 @@ class AutomaticEvaluate(object):
 		return res
 
 
+class ShowAccountsSelectedAction(argparse.Action):
+	"""自定义命令行参数动作，用于显示账号信息并提供用户交互选择操作"""
+
+	# 不再重写__init__，全部参数定义统一在 add_argument
+	# def __init__(self, option_strings, dest, **kwargs):
+	# 	super().__init__(option_strings, dest, nargs=0, **kwargs)
+
+	def __call__(self, parser, namespace, values, option_string=None):
+		# 如果用户传了值直接用
+		if values is not None:
+			setattr(namespace, self.dest, values)
+			return None
+
+		# 未传参数值，启动交互选择账号
+		import questionary
+		from  questionary import Style
+		from pc.src import PROFILES_DIR, DEFAULT_PROFILE_DIR
+		choices = [d.name for d in PROFILES_DIR.iterdir() if d.is_dir() and d != DEFAULT_PROFILE_DIR]
+		selected = questionary.select(
+			message="请选择要登录的账号",
+			choices=choices,
+			# default=choices[0],
+			qmark="🗝️",
+			pointer="➡️",
+			style=Style([
+				('question', 'fg:#ffffff bold italic'),  # 问题文本：白色加粗斜体
+				('highlighted', 'fg:#00ff00 bold'),  # 高亮选项：绿色加粗
+				('instruction', 'fg:#858585 italic')  # 提示语：灰色斜体
+			]),
+			use_arrow_keys=True,
+			use_jk_keys=False,
+			use_emacs_keys=False,
+			use_search_filter=True,
+			show_description=False,
+			instruction="使用↑↓方向键选择，Enter确认"
+		).ask()
+		LOG.info(f"当前选中账号【{selected}】")
+		setattr(namespace, self.dest, selected)
+
+		return None
+
 class ShowSupportedTableAction(argparse.Action):
 	"""自定义命令行参数动作，用于显示支持的AI组和模型"""
-
-	def __init__(self, option_strings, dest, **kwargs):
-		super().__init__(option_strings, dest, nargs=0, **kwargs)
 
 	def __call__(self, parser, namespace, values, option_string=None):
 		import sys

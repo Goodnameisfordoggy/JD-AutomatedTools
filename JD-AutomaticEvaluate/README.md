@@ -1,6 +1,6 @@
 # JD-AutomaticEvaluate
 
-![Latest Version](https://img.shields.io/badge/Version-JD--AutomaticEvaluate--3.3.9-%23DCF30D?style=plastic&logo=github&logoColor=white&labelColor=%23282425&color=%239E2E2E)
+![Latest Version](https://img.shields.io/badge/Version-JD--AutomaticEvaluate--3.4.9-%23DCF30D?style=plastic&logo=github&logoColor=white&labelColor=%23282425&color=%239E2E2E)
 [![Latest Releases](https://img.shields.io/badge/dynamic/json?url=https://api.github.com/repos/Goodnameisfordoggy/JD-AutomatedTools/releases/latest&query=$.tag_name&label=Latest%20Release&labelColor=%23282425&color=%23F3840D&style=plastic&logo=github&logoColor=white)](https://github.com/Goodnameisfordoggy/JD-AutomatedTools/releases/latest)
 
 ## 简介
@@ -43,12 +43,27 @@ JD-AutomaticEvaluate.exe
 ### 🧩 参数总览
 
 #### 📘 基础参数
-| 参数名称 | 类型 | 默认值 | 功能描述 |
-|--|--|--|--|
-| `-h` `-help` | `action` | `❌` | 显示帮助文档 |
-| `-v` `-version`<br>`-V` `-Version` | `action` | `❌` | 显示版本信息 |
-| `-T` `--supported-table` | `action` | `❌` | 显示已支持的ai模型信息 |
-| `-L` `--log-level` | `str` | `INFO` | 调整日志记录的等级，终端输出与文件记录共用 |
+| 参数名称                                 | 类型 | 默认值 | 功能描述 |
+|--------------------------------------|--|--|--|
+| `-h` `-help`                         | `action` | `❌` | 显示帮助文档 |
+| `-v` `--version`<br>`-V` `--Version` | `action` | `❌` | 显示版本信息 |
+| `-T` `--supported-table`             | `action` | `❌` | 显示已支持的ai模型信息 |
+| `-L` `--log-level`                   | `str` | `INFO` | 调整日志记录的等级，终端输出与文件记录共用 |
+
+#### 🗝️ 账号操作
+| 参数名称                                                          | 类型    | 默认值 | 功能描述 |
+|---------------------------------------------------------------|-------|--|--|
+| `ACCOUNT_IDENTIFIER`<br>`-a [<账号昵称>]` `--account-identifier [<账号昵称>]` | `str` | `❌` | 账号标识（昵称）本地管理账号的依据，暂定用账号昵称作为标识。 |
+```
+# 使用参数值，指定账号
+python JDpc-AutomaticEvaluate.py -a account1
+# 不使用参数值，启动命令行交互
+python JDpc-AutomaticEvaluate.py -a
+🗝️ 请选择要登录的账号 使用↑↓方向键选择，Enter确认
+    account1
+ ➡️ account2
+    account3
+```
 
 #### 📏 内容校验
 | 参数名称 | 类型 | 默认值 | 功能描述 |
@@ -128,6 +143,7 @@ JD-AutomaticEvaluate -g X -m grok-vision-beta
 
 
 # Update log
+- JD-AutomaticEvaluate-3.4.9: 新增账号本地持久化与切换功能
 - JD-AutomaticEvaluate-3.3.9: 移除冗余代码
 - JD-AutomaticEvaluate-3.3.8: 新增版本记录文件，优化命令行参数语义
 - JD-AutomaticEvaluate-3.3.7: 修复图片提取失败的问题
