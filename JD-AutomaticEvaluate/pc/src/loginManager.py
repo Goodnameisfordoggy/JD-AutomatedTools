@@ -29,6 +29,7 @@ from playwright.sync_api import (
 from pc.src import COOKIES_DIR, PROFILES_DIR, DEFAULT_PROFILE_DIR
 from pc.src.data import NetworkError
 from pc.src.logger import get_logger
+from pc.src.human_like import wait_for_element_text
 from common.utils import sync_retry
 LOG = get_logger()
 
@@ -294,8 +295,7 @@ class JDCookieLogin:
             nickname_el = page.wait_for_selector('.nickname', timeout=10000)
             # 在 home 页面获取完整昵称
             self.__load_page(self.HOME_URL, timeout=10000)
-            full_nickname_el = page.wait_for_selector('div[class*="username"]', timeout=10000)
-            self.nickname = (full_nickname_el.text_content() or "").strip()
+            self.nickname = (wait_for_element_text(page, 'div[class*="username"]') or "").strip()
             LOG.success(f'使用持久化登录态登录成功，账号昵称【{self.nickname}】')
             # 若昵称与目录名不一致，按昵称重命名目录并重开（之后再用昵称目录复用）
             if self._adopt_nickname():

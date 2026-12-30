@@ -52,3 +52,23 @@ def human_scroll_element_into_view(
         page.mouse.wheel(0, step)
         page.wait_for_timeout(random.randint(30, 80))
     return False
+
+
+def wait_for_element_text(
+    page,
+    selector: str,
+    timeout: int = 10000
+) -> str:
+    """
+    等待元素文本加载完成并返回文本
+    """
+    page.wait_for_function(
+        """selector => {
+            const el = document.querySelector(selector);
+            return el && el.textContent.trim().length > 0;
+        }""",
+        arg=selector,
+        timeout=timeout
+    )
+
+    return page.locator(selector).inner_text()

@@ -49,15 +49,14 @@ SparkAI_WS_API_KEY=""
 
 def init_env():
     """加载/初始化 .env 文件"""
-    if os.path.exists(ENV_PATH):
+    if ENV_PATH.exists():
         load_dotenv(dotenv_path=ENV_PATH)
         LOG.success(f"从 {ENV_PATH} 文件加载了环境变量")
     else:
         LOG.warning(f"{ENV_PATH} 文件缺失，将为您新建！")
         try:
-            with open(ENV_PATH, 'w', encoding='utf-8') as file:
-                file.write(ENV_KEYS)
-                LOG.success(f"文件 {ENV_PATH} 创建成功，请重新运行此工具。")
+            ENV_PATH.write_text(ENV_KEYS, encoding="utf-8")
+            LOG.success(f"文件 {ENV_PATH} 创建成功，请重新运行此工具。")
         except Exception as e:
             LOG.error(f"创建文件失败: {e}")
         # 在打包模式下，确保有 tty 再显示提示信息
@@ -67,7 +66,7 @@ def init_env():
             except EOFError:
                 pass
         sys.exit()
-        
+
     load_dotenv() # 加载换境变量，如果配置了 .env 文件
 
 

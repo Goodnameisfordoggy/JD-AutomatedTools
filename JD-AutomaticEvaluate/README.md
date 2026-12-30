@@ -1,6 +1,6 @@
 # JD-AutomaticEvaluate
 
-![Latest Version](https://img.shields.io/badge/Version-JD--AutomaticEvaluate--3.4.9-%23DCF30D?style=plastic&logo=github&logoColor=white&labelColor=%23282425&color=%239E2E2E)
+![Latest Version](https://img.shields.io/badge/Version-JD--AutomaticEvaluate--3.4.10-%23DCF30D?style=plastic&logo=github&logoColor=white&labelColor=%23282425&color=%239E2E2E)
 [![Latest Releases](https://img.shields.io/badge/dynamic/json?url=https://api.github.com/repos/Goodnameisfordoggy/JD-AutomatedTools/releases/latest&query=$.tag_name&label=Latest%20Release&labelColor=%23282425&color=%23F3840D&style=plastic&logo=github&logoColor=white)](https://github.com/Goodnameisfordoggy/JD-AutomatedTools/releases/latest)
 
 ## 简介
@@ -143,6 +143,7 @@ JD-AutomaticEvaluate -g X -m grok-vision-beta
 
 
 # Update log
+- JD-AutomaticEvaluate-3.4.10: 优化参数解析流程
 - JD-AutomaticEvaluate-3.4.9: 新增账号本地持久化与切换功能
 - JD-AutomaticEvaluate-3.3.9: 移除冗余代码
 - JD-AutomaticEvaluate-3.3.8: 新增版本记录文件，优化命令行参数语义

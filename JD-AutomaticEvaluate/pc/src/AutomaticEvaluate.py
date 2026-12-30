@@ -35,6 +35,7 @@ from common.utils import *
 from version import __version__
 LOG = get_logger()
 
+
 @dataclass
 class AutomaticEvaluateConfig:
 	"""运行参数"""
@@ -68,27 +69,12 @@ class AutomaticEvaluate(object):
 	def __init__(self) -> None:
 		self.__page, browser = None, None
 		self.__task_list: list[EvaluationTask] = []
-		self.__task_config = AutomaticEvaluateConfig()
+		self.__task_config: AutomaticEvaluateConfig = None
 		self.__start_time = time.time() # 标记初始化时间戳
 		self.__err_occurred = False
 
-	def parse_args(self):
-		"""解析运行参数"""
-		if not is_containerized():
-			self.__parse_args_from_cmd()
-		else:
-			self.__parse_args_from_env()
-		LOG.debug(f"Exec args:\n{json.dumps(asdict(self.__task_config), indent=4 , ensure_ascii=False)}")
-		# 参数冲突校验
-		if self.__task_config.AUTO_COMMIT is False and self.__task_config.GUARANTEE_COMMIT is True:
-			LOG.error("参数冲突: 使用 GUARANTEE_COMMIT【True】必须确保 AUTO_COMMIT【True】")
-			sys.exit(0)
-		# 参数值修整
-		if self.__task_config.ACCOUNT_IDENTIFIER:
-			self.__task_config.ACCOUNT_IDENTIFIER = self.__task_config.ACCOUNT_IDENTIFIER.strip()
-
-	def __parse_args_from_cmd(self):
-		"""解析命令行参数，并直接修改类属性"""
+	def init_args(self):
+		"""构建命令参数"""
 		parser = argparse.ArgumentParser(
 			description="参数详情请查看：https://github.com/Goodnameisfordoggy/JD-AutomatedTools/tree/main/JD-AutomaticEvaluate",
 			prog="JD-AutomaticEvaluate")
@@ -140,7 +126,7 @@ class AutomaticEvaluate(object):
 			dest="min_description_char_count",
 			metavar="<字符数量下限>",
 			help="评论文案的最少字数(60) | 在已有评论中随机筛选文案的限制条件，JD:优质评价要求60字以上。")
-		
+
 		# 使用 store_true 动作：如果命令行传入 --auto-commit 参数，则 auto_commit 为 True，否则为 False
 		# 使用 BooleanOptionalAction 会自动生成反义参数如：定义了长参数 --auto-commit，自动生成反义的 --no-auto-commit
 		auto_settings.add_argument(
@@ -168,7 +154,7 @@ class AutomaticEvaluate(object):
 			default=False,
 			dest="guarantee_commit",
 			help="保底提交 | True:在获取到的已有信息不满足全部限制条件时，仅使用默认文本评价并提交；False:跳过当前评价任务。")
-		
+
 		ai_settings = parser.add_argument_group(title="AI设置", description="-g 与 -m 需同时设置;")
 		ai_settings.add_argument(
 			'-g', '--ai-group',
@@ -184,19 +170,26 @@ class AutomaticEvaluate(object):
 			dest="current_ai_model",
 			metavar="<模型名称>",
 			help="AI模型的名称 | 使用AI模型生成评论文案")
-		args = parser.parse_args()  # 解析命令行参数
+		# 解析命令行参数
+		return parser.parse_args()
 
+	@staticmethod
+	def parse_args_from_cmd(args, config: AutomaticEvaluateConfig) -> AutomaticEvaluateConfig:
+		"""解析命令行参数，并直接修改类属性"""
 		# 直接使用 dest 参数的全大写形式更新配置属性
 		for key, value in vars(args).items():
-			if value is not None and hasattr(self.__task_config, key.upper()):
+			if value is not None and hasattr(config, key.upper()):
 				# 全部参数值由配置数据类接收
-				setattr(self.__task_config, key.upper(), value)
+				setattr(config, key.upper(), value)
 
-	def __parse_args_from_env(self):
+		return config
+
+	@staticmethod
+	def parse_args_from_env(config: AutomaticEvaluateConfig) -> AutomaticEvaluateConfig:
 		"""
 		从环境变量中解析参数
-		"""			
-		for f in fields(self.__task_config):
+		"""
+		for f in fields(config):
 			v = os.getenv(f"SCRIPT_PARAM_{f.name.upper()}")
 			if v is None:
 				continue
@@ -214,15 +207,43 @@ class AutomaticEvaluate(object):
 				casted_v = float(v)
 			else:
 				casted_v = v
-			setattr(self.__task_config, f.name, casted_v)
+			setattr(config, f.name, casted_v)
+
+		return config
+
+	def parse_args(self):
+		"""解析运行参数"""
+		init_logger("INFO")
+		args = self.init_args()
+		config = AutomaticEvaluateConfig()
+
+		from pc.src.api_service import init_env
+		init_env()
+
+		self.parse_args_from_env(config)
+		# LOG.debug(f"Env args:\n{json.dumps(asdict(config), indent=4 , ensure_ascii=False)}")
+
+		self.parse_args_from_cmd(args, config)
+		# LOG.debug(f"Cmd args:\n{json.dumps(asdict(config), indent=4 , ensure_ascii=False)}")
+
+		# 参数冲突校验
+		if config.AUTO_COMMIT is False and config.GUARANTEE_COMMIT is True:
+			LOG.error("参数冲突: 使用 GUARANTEE_COMMIT【True】必须确保 AUTO_COMMIT【True】")
+			sys.exit(0)
+		# 参数值修整
+		if config.ACCOUNT_IDENTIFIER:
+			config.ACCOUNT_IDENTIFIER = config.ACCOUNT_IDENTIFIER.strip()
+
+		LOG.info(f"Exec args:\n{json.dumps(asdict(config), indent=4 , ensure_ascii=False)}")
+		self.__task_config = config
+
+		return None
 
 	def exec_(self) -> bool | None:
 		"""主循环"""
 		try:
 			init_logger(self.__task_config.LOG_LEVEL)
-			# if self.__task_config.CURRENT_AI_MODEL or self.__task_config.CURRENT_AI_GROUP:
-			from pc.src.api_service import init_env
-			init_env()
+
 			cookies_str = os.getenv("JD_PC_ACCOUNT_COOKIES")
 			if cookies_str:
 				# 服务器运行
